@@ -2,7 +2,7 @@
 
 A Euchre bot trained by self-play, and a web app to watch it, play against it, or use it at a real table.
 
-**Play it here:** https://claude.ai/artifact/K2iTErn6Cj4wLx6k8C7wkz
+**Play Euchre Bot here:** https://claude.ai/artifact/K2iTErn6Cj4wLx6k8C7wkz
 
 ## Modes
 
