@@ -159,8 +159,16 @@ class Game {
 
 class Net {
   constructor(w) {
-    const bytes = typeof atob === 'function' ? Uint8Array.from(atob(w.b64), ch => ch.charCodeAt(0)) : new Uint8Array(Buffer.from(w.b64, 'base64'));
-    const f = new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
+    // w.buf: the raw float32 bytes (from the page's cache); w.b64: the same bytes as base64 text
+    let f;
+    if (w.buf) f = new Float32Array(w.buf);
+    else {
+      let bytes;
+      if (typeof atob === 'function') { const t = atob(w.b64); bytes = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) bytes[i] = t.charCodeAt(i); }
+      else bytes = new Uint8Array(Buffer.from(w.b64, 'base64'));
+      f = new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
+    }
+    this.buf = f.buffer; this.meta = w.meta;
     let off = 0; this.p = {};
     for (const [k, shape] of w.meta) { const n = shape.reduce((a, b) => a * b, 1); this.p[k] = { d: f.subarray(off, off + n), shape }; off += n; }
   }
