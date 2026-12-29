@@ -2,7 +2,9 @@
 
 A Euchre bot trained by self-play, and a web app to watch it, play against it, or use it at a real table.
 
-**Play Euchre Bot here:** https://claude.ai/artifact/K2iTErn6Cj4wLx6k8C7wkz
+**Play Euchre Bot here:** https://jakefeldmanstarosta.github.io/euchreRL/
+
+Also on Claude: https://claude.ai/artifact/K2iTErn6Cj4wLx6k8C7wkz
 
 ## Modes
 
@@ -24,7 +26,7 @@ A Euchre bot trained by self-play, and a web app to watch it, play against it, o
 - `bench.py`: the benchmark above.
 - `bidding_table/`: expected points for every bidding spot, with the bot's choice beside it. See its README.
 - `calling/`: analysis of when the bot calls trump. `decisions.pkl` (118 MB) is too big for GitHub; the steps in `calling/README.md` rebuild it.
-- `web/`: the web app (`index.html`, `engine.js`, and the network's weights in `weights.json`).
+- `web/`: the web app (`index.html`, `engine.js`, and the network's weights in `weights.json`). The live site is served from a copy on the `gh-pages` branch.
 - `cards.ipynb`: the notebook this project started from.
 
 All vibe coded by dictation to Claude on my walks to and from class.
