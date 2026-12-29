@@ -370,14 +370,15 @@ const QN = 60;
 let qJob = null;
 function wantQ(an, g, seedKey, onDone) {
   if (!an || an.q || an.forced || !an.legal || an.legal.length < 2) return;
+  if (S && S.mode !== 'live' && S.playing && !waitingHuman()) { if (qJob) qJob.cancel = true; qJob = null; return; }   // no points while autoplay runs
   if (qJob && qJob.an === an && !qJob.cancel) return;
   if (qJob) qJob.cancel = true;
-  const job = { an, cancel: false, k: 0 }; qJob = job;
+  const job = { an, cancel: false, k: 0, used: 0 }; qJob = job;
   const legal = an.legal.slice(), g0 = g.clone(), me = g0.toAct, t = me % 2, rnd = E.mulberry(hashStr('q|' + seedKey)), tot = {};
   legal.forEach(a => tot[a] = 0);
   const slice = () => {
     if (job.cancel) return;
-    const end = Date.now() + 25;
+    const t0 = Date.now(), end = t0 + 14;
     try {
       while (job.k < QN && Date.now() < end) {
         const w = E.sampleWorld(g0, me, rnd);
@@ -385,13 +386,15 @@ function wantQ(an, g, seedKey, onDone) {
         job.k++;
       }
     } catch (err) { console.error(err); if (qJob === job) qJob = null; return; }
+    job.used += Date.now() - t0;
+    const enough = job.k >= QN || (job.k >= 20 && job.used > 2500);   // a slow phone stops at 20+ deals
     an.qp = job.k / QN;
-    if (job.k < QN) { const el = document.getElementById('qprog'); if (el) el.textContent = Math.round(an.qp * 100) + '%'; setTimeout(slice, 0); return; }
-    const q = {}; legal.forEach(a => q[a] = tot[a] / QN); an.q = q; delete an.qp;
+    if (!enough) { const el = document.getElementById('qprog'); if (el) el.textContent = Math.round(an.qp * 100) + '%'; setTimeout(slice, 0); return; }
+    const q = {}; legal.forEach(a => q[a] = tot[a] / job.k); an.q = q; an.qn = job.k; delete an.qp;
     if (qJob === job) qJob = null;
     try { onDone(); } catch (err) { console.error(err); }
   };
-  setTimeout(slice, 0);
+  setTimeout(slice, 250);   // let quick taps settle before starting
 }
 const sgn = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2);
 const ptsCls = v => v < 0 ? 'neg' : 'pos';
@@ -401,7 +404,7 @@ function optRowsHTML(pre, an, chosen) {
   const key = a => q ? q[a] : (an.probs[a] || 0);
   legal.sort((a, b) => key(b) - key(a));
   const rows = legal.map(a => `<div class="opt one sv ${a === chosen ? 'chosen' : ''}"><span class="lab">${labelHTML(actLabel(pre, a))}${a === pick && chosen !== pick ? '<em>bot</em>' : ''}</span><span class="pts ${q ? ptsCls(q[a]) : ''}">${q ? sgn(q[a]) : '…'}</span></div>`).join('');
-  return `<div class="ohead one sv"><span>Option</span><span>Searched value</span></div><div class="opts">${rows}</div><p class="note">${q ? 'Expected points for this side this hand, from playing each option out over ' + QN + ' guessed deals of the hidden cards.' : 'Working out the points… <span id="qprog">' + Math.round((an.qp || 0) * 100) + '%</span>'}</p>`;
+  return `<div class="ohead one sv"><span>Option</span><span>Searched value</span></div><div class="opts">${rows}</div><p class="note">${q ? 'Expected points for this side this hand, from playing each option out over ' + (an.qn || QN) + ' guessed deals of the hidden cards.' : (S && S.mode !== 'live' && S.playing && !waitingHuman() ? 'Pause autoplay to see the points.' : 'Working out the points… <span id="qprog">' + Math.round((an.qp || 0) * 100) + '%</span>')}</p>`;
 }
 async function analyse(g, h, i, withSearch) {
   const n = net.analyse(g);
@@ -958,21 +961,69 @@ $('live').addEventListener('click', e => { const b = e.target.closest('[data-lv]
 $('score').addEventListener('click', e => { if (S && S.mode === 'live') { const b = e.target.closest('[data-lv]'); if (b) liveClickSafe(b.dataset.lv); } });
 $('score').addEventListener('keydown', e => { if (S && S.mode === 'live' && (e.key === 'Enter' || e.key === ' ')) { const b = e.target.closest('[data-lv]'); if (b) { e.preventDefault(); liveClickSafe(b.dataset.lv); } } });
 
+// Keep a copy of the bot's weights on this device, so later visits skip the 1.2 MB download.
+const WKEY = 'net_it2:' + 1191036;
+function wDB() {
+  return new Promise((ok, no) => {
+    if (!window.indexedDB) return no(new Error('no indexedDB'));
+    const r = indexedDB.open('euchre-bot', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('w');
+    r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); r.onblocked = () => no(new Error('blocked'));
+  });
+}
+function wCacheGet() {
+  const job = (async () => {
+    const db = await wDB();
+    return await new Promise(ok => { const q = db.transaction('w').objectStore('w').get(WKEY); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); });
+  })().then(v => v && v.buf && v.buf.byteLength === 893072 && Array.isArray(v.meta) ? v : null).catch(() => null);
+  return Promise.race([job, new Promise(ok => setTimeout(() => ok(null), 1500))]);
+}
+function wCachePut(v) {
+  wDB().then(db => { try { db.transaction('w', 'readwrite').objectStore('w').put(v, WKEY); } catch (e) {} }).catch(() => {});
+}
+// Download the weights with a progress count. If no bytes arrive for 15 seconds, give up on this try.
+async function fetchWeights() {
+  const total = 1191036, ac = window.AbortController ? new AbortController() : null;
+  let dog = null; const pet = () => { clearTimeout(dog); dog = setTimeout(() => ac && ac.abort(), 15000); };
+  pet();
+  try {
+    const res = await fetch('weights.json', ac ? { signal: ac.signal } : undefined);
+    if (!res.ok) throw new Error('weights.json: HTTP ' + res.status);
+    if (res.body && res.body.getReader && window.TextDecoder) {
+      const rd = res.body.getReader(); const parts = []; let got = 0;
+      for (;;) { pet(); const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; $('loading').textContent = `Loading the bots… ${Math.min(99, Math.round(got / total * 100))}%`; }
+      const all = new Uint8Array(got); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
+      return new TextDecoder().decode(all);
+    }
+    return await res.text();
+  } finally { clearTimeout(dog); }
+}
+// Before the bots are ready, a tap on a tab is remembered and applied once they are.
+let pendingMode = null;
+document.addEventListener('click', e => {
+  if (S) return;
+  const t = e.target.closest && e.target.closest('#mLive,#mWatch,#mPlay');
+  if (t) { pendingMode = t.id; for (const id of ['mLive', 'mWatch', 'mPlay']) $(id).setAttribute('aria-pressed', id === t.id); }
+  if (!(e.target.closest && e.target.closest('#failReset'))) { e.stopPropagation(); e.preventDefault(); }
+}, true);
 let booted = false;
 async function boot(saved) {
   if (booted) return; booted = true;
   try {
     if (!E) throw new Error('engine.js did not load');
-    const res = await fetch('weights.json');
-    if (!res.ok) throw new Error('weights.json: HTTP ' + res.status);
-    const total = 1191036; let txt;
-    if (res.body && res.body.getReader && window.TextDecoder) {
-      const rd = res.body.getReader(); const parts = []; let got = 0;
-      for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; $('loading').textContent = `Loading the bots… ${Math.min(99, Math.round(got / total * 100))}%`; }
-      const all = new Uint8Array(got); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
-      txt = new TextDecoder().decode(all);
-    } else txt = await res.text();
+    const cached = await wCacheGet();
+    if (cached) { net = new E.Net(cached); }
+    else {
+    let txt = null;
+    for (let attempt = 1; attempt <= 3 && txt === null; attempt++) {
+      try { txt = await fetchWeights(); }
+      catch (err) { if (attempt === 3) throw err; $('loading').textContent = 'The connection is slow, trying again…'; await new Promise(r => setTimeout(r, 800)); }
+    }
+    $('loading').textContent = 'Starting the bots…';
+    await new Promise(r => setTimeout(r, 30));   // let the message show before the short parse
     net = new E.Net(JSON.parse(txt));
+    wCachePut({ meta: net.meta, buf: net.buf });
+    }
   } catch (err) { console.error(err); $('loading').textContent = 'The bots could not load (' + (err && err.message || err) + '). Reload the page to try again.'; showFail(err); return; }
   try {
     liveLoad();
@@ -981,6 +1032,7 @@ async function boot(saved) {
     S.live = L; S.strength = 'net';
   } catch (err) { console.error(err); L = newLive(); U = []; S = fresh('live'); S.live = L; }
   render(); schedule();
+  if (pendingMode) { const id = pendingMode; pendingMode = null; const want = { mLive: 'live', mWatch: 'watch', mPlay: 'play' }[id]; if (S.mode !== want) $(id).click(); }
 }
 function showFail(err) {
   let bar = $('failbar');
