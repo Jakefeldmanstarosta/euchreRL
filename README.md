@@ -1,8 +1,8 @@
-# euchreRL
+# Euchre Engine
 
 A Euchre bot trained by self-play, and a web app to watch it, play against it, or use it at a real table.
 
-**Play Euchre Bot here:** https://jakefeldmanstarosta.github.io/euchreRL/
+**Play Euchre Engine here:** https://jakefeldmanstarosta.github.io/euchreRL/
 
 ## Modes
 
