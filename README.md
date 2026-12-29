@@ -4,8 +4,6 @@ A Euchre bot trained by self-play, and a web app to watch it, play against it, o
 
 **Play Euchre Bot here:** https://jakefeldmanstarosta.github.io/euchreRL/
 
-Also on Claude: https://claude.ai/artifact/K2iTErn6Cj4wLx6k8C7wkz
-
 ## Modes
 
 - **Live Play:** track a real game at your table and get the bot's pick for every bid and card.
