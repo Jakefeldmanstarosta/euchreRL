@@ -1,0 +1,1000 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Euchre bots</title>
+<meta name="claude:search" content="A playable euchre table against self-trained neural network bots. Watch four bots play with every hand face up, pause and step through each bid and card with the bot's odds for every option, or sit in as a player and see what the bot would do in your seat. Green felt card table with a decision panel beside it.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0d4a33;--felt:#11613f;--felt2:#0b3f2b;--panel:#0a3624;--line:#2f7a58;--ink:#f3f7f2;--soft:#b9d6c6;--acc:#ffcf33;--red:#d62839;--black:#16181d;--card:#fffdf8;--ghost:#7fe3ff}
+:root[data-theme=light]{--bg:#0f5739;--panel:#0b3d29}
+:root[data-theme=dark]{--bg:#082e20;--felt:#0d4d32;--felt2:#083522;--panel:#062518}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#082e20;--felt:#0d4d32;--felt2:#083522;--panel:#062518}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:14px max(16px,3vw) 10px;max-width:1400px;margin:0 auto}
+h1{font-size:34px;line-height:1.05;margin:0;font-weight:800;letter-spacing:-.01em}
+.tabs{display:flex;background:var(--panel);border-radius:12px;padding:4px;gap:4px}
+.tabs button{border:0;background:none;padding:9px 16px;border-radius:9px;min-height:44px;font-weight:600;color:var(--soft)}
+.tabs button[aria-pressed=true]{background:var(--acc);color:#1b1500}
+.score{margin-left:auto;display:flex;gap:10px}
+.score div{background:var(--panel);border-radius:12px;padding:6px 14px;text-align:center}
+.score b{display:block;font-size:28px;line-height:1.1}
+.score span{font-size:13px;color:var(--soft)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:18px;padding:0 max(16px,3vw) 24px;max-width:1400px;margin:0 auto}
+@media(max-width:980px){main{grid-template-columns:minmax(0,1fr)}}
+.table{position:relative;background:radial-gradient(120% 90% at 50% 45%,var(--felt) 0,var(--felt2) 100%);border-radius:28px;border:10px solid #5a3a22;box-shadow:inset 0 0 0 2px #7a5434;display:grid;grid-template:"n n n" auto "w c e" 1fr "s s s" auto/minmax(0,1fr) minmax(0,1.5fr) minmax(0,1fr);gap:8px;padding:12px;min-height:560px}
+.seat{display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px}
+.seat.n{grid-area:n}.seat.s{grid-area:s}.seat.w{grid-area:w;justify-content:center}.seat.e{grid-area:e;justify-content:center}
+.tag{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;font-size:14px;font-weight:600}
+.tag .nm{font-size:16px}
+.tag.turn .nm{color:var(--acc)}
+.pill{font-size:13px;font-weight:600;padding:1px 8px;border-radius:99px;background:rgba(0,0,0,.28);color:var(--soft)}
+.pill.d{background:#f3f7f2;color:#0b3f2b}.pill.m{background:var(--acc);color:#1b1500}.pill.o{background:#3a1d1d;color:#ffc9c9}
+.hand{display:flex;justify-content:center;flex-wrap:nowrap}
+.seat.w .hand,.seat.e .hand{flex-wrap:wrap;max-width:200px;gap:4px}
+.hand .cd+.cd{margin-left:-14px}
+.seat.w .hand .cd+.cd,.seat.e .hand .cd+.cd{margin-left:0}
+.cd{--w:62px;width:var(--w);height:calc(var(--w)*1.42);border-radius:8px;background:var(--card);color:var(--black);box-shadow:0 2px 6px rgba(0,0,0,.35);position:relative;flex:none;border:0;padding:0;display:flex;align-items:center;justify-content:center;font-weight:800;transition:transform .15s}
+.cd.r{color:var(--red)}
+.cd .ix{position:absolute;top:4px;left:6px;font-size:15px;line-height:1;text-align:center}
+.cd .ix i{display:block;font-style:normal;font-size:14px}
+.cd .big{font-size:28px}
+.cd.back{background:repeating-linear-gradient(45deg,#8c1f2b 0 6px,#a8323e 6px 12px);border:3px solid var(--card)}
+.cd.sm{--w:46px}.cd.sm .big{font-size:20px}.cd.sm .ix{font-size:13px}.cd.sm .ix i{font-size:12px}
+.cd.legal{cursor:pointer}
+.cd.legal:hover{transform:translateY(-8px)}
+.cd.dim{filter:brightness(.62)}
+.cd.ghost{box-shadow:0 0 0 3px var(--ghost),0 0 18px var(--ghost)}
+.cd.ghost::after{content:"bot";position:absolute;bottom:-20px;left:50%;transform:translateX(-50%);font-size:12px;font-weight:700;color:var(--ghost)}
+.cd.trumpc{box-shadow:0 0 0 2px var(--acc),0 2px 6px rgba(0,0,0,.35)}
+.center{grid-area:c;display:grid;grid-template:". tn ." auto "tw mid te" auto ". ts ." auto/1fr auto 1fr;align-items:center;justify-items:center;gap:6px;align-content:center;position:relative}
+.slot{min-height:20px}
+.slot.tn{grid-area:tn}.slot.ts{grid-area:ts}.slot.tw{grid-area:tw}.slot.te{grid-area:te}
+.mid{grid-area:mid;text-align:center;font-size:14px;color:var(--soft);display:flex;flex-direction:column;align-items:center;gap:6px;max-width:280px;width:100%}
+.mid b{color:var(--ink);font-size:16px}
+.slot .cd.win{box-shadow:0 0 0 3px var(--acc),0 2px 6px rgba(0,0,0,.35)}
+.banner{background:rgba(0,0,0,.35);border-radius:14px;padding:10px 14px;color:var(--ink);font-size:15px}
+.banner b{font-size:18px}
+.bid{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:6px}
+.bid button,.ctrl button,.small{border:2px solid var(--line);background:var(--panel);border-radius:10px;min-height:44px;padding:6px 14px;font-weight:600}
+.bid button:hover,.ctrl button:hover{border-color:var(--acc)}
+.bid button.ghost{border-color:var(--ghost);box-shadow:0 0 12px var(--ghost)}
+.bid .sx{font-size:18px}
+.sr{color:var(--red);text-shadow:0 0 1px #fff}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+.ctrl .grow{flex:1}
+.ctrl label{display:flex;align-items:center;gap:6px;font-size:15px;color:var(--soft);min-height:44px}
+.ctrl input{width:20px;height:20px;accent-color:var(--acc)}
+select{font:inherit;font-size:16px;background:var(--panel);color:var(--ink);border:2px solid var(--line);border-radius:10px;min-height:44px;padding:4px 8px}
+aside{display:flex;flex-direction:column;gap:14px}
+.box{background:var(--panel);border-radius:18px;padding:14px 16px}
+.box h2{font-size:18px;margin:0 0 4px}
+.box p{margin:4px 0;color:var(--soft);font-size:15px}
+.opts{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.opt{display:grid;grid-template-columns:minmax(0,1fr) 70px 92px;gap:8px;align-items:center;font-size:15px;padding:6px 8px;border-radius:10px}
+.opt.chosen{background:rgba(255,207,51,.14);outline:2px solid var(--acc)}
+.opt .lab{font-weight:600;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.opt .lab em{font-style:normal;font-size:12px;font-weight:700;padding:0 6px;border-radius:99px;background:rgba(255,255,255,.12);color:var(--soft)}
+.opt .lab em.s{background:var(--ghost);color:#062518}
+.bar{height:10px;border-radius:5px;background:rgba(255,255,255,.1);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--soft)}
+.opt .pts{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
+.opt .pts.neg{color:#ff9aa4}.opt .pts.pos{color:#9df2c0}
+.ohead{display:grid;grid-template-columns:minmax(0,1fr) 70px 92px;gap:8px;font-size:13px;color:var(--soft);padding:0 8px}
+.ohead span:not(:first-child){text-align:right}
+.opt.one,.ohead.one{grid-template-columns:minmax(0,1fr) 70px}
+.log{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:2px;max-height:360px;overflow:auto}
+.log button{width:100%;text-align:left;border:0;background:none;border-radius:8px;padding:7px 8px;min-height:36px;font-size:15px;display:flex;gap:8px;align-items:baseline}
+.log button:hover{background:rgba(255,255,255,.06)}
+.log button.cur{background:rgba(255,207,51,.16)}
+.log .who{color:var(--soft);width:4.4em;flex:none}
+.log .flag{margin-left:auto;font-size:12px;font-weight:700;color:var(--ghost)}
+.log .flag.diff{color:#ff9aa4}
+.note{font-size:13px;color:var(--soft)}
+.load{padding:40px;text-align:center;font-size:18px}
+.think{font-size:13px;color:var(--ghost);min-height:20px}
+.dbox{position:relative}
+.dbox #decision h2{padding-right:44px}
+.info{position:absolute;top:10px;right:10px;width:36px;height:36px;border-radius:50%;border:2px solid var(--line);background:none;font-weight:800;font-size:16px;line-height:1;padding:0}
+.info:hover,.info[aria-expanded=true]{border-color:var(--acc);color:var(--acc)}
+.dtop{padding-right:46px;margin-bottom:10px}
+#howto{margin-top:12px;padding-top:10px;border-top:2px solid var(--line)}
+@media(max-width:640px){
+  h1{font-size:28px}
+  .table{grid-template:"n n" auto "w e" auto "c c" auto "s s" auto/minmax(0,1fr) minmax(0,1fr);border-width:6px;border-radius:20px;padding:8px;min-height:0}
+  .cd{--w:50px}.cd .big{font-size:22px}.cd.sm{--w:38px}.cd.sm .big{font-size:16px;margin-top:10px}.cd.sm .ix{top:3px;left:4px;font-size:12px}.cd.sm .ix i{display:none}
+  .seat.w .hand,.seat.e .hand{max-width:none}
+  .hand .cd+.cd{margin-left:-12px}
+  .score b{font-size:22px}
+}
+@media (prefers-reduced-motion:reduce){.cd{transition:none}}
+</style>
+<style>
+.tabs{background:none;border:0;padding:0;gap:8px}
+.tseg{display:flex;gap:4px;padding:4px;border:2px solid var(--line);border-radius:12px}
+.tabs button[aria-pressed=true]{background:none;color:var(--acc);box-shadow:inset 0 -2px 0 var(--acc);border-radius:0}
+.score div{background:none;border:2px solid var(--line)}
+.box{background:none;border:2px solid var(--line)}
+.bid button,.ctrl button,.small{background:none}
+select{background:var(--bg)}
+.pill{background:none;border:1px solid var(--line)}
+.pill.d{background:none;color:var(--ink);border-color:var(--ink)}
+.pill.m{background:none;color:var(--acc);border-color:var(--acc)}
+.pill.o{background:none;color:#ffc9c9;border-color:#ffc9c9}
+.banner{background:none;border:2px solid var(--acc)}
+.opt.chosen{background:none}
+.opt .lab em{background:none;border:1px solid var(--line)}
+.opt .lab em.s{background:none;color:var(--ghost);border-color:var(--ghost)}
+.log button:hover{background:none;box-shadow:inset 3px 0 0 var(--line)}
+.log button.cur{background:none;box-shadow:inset 3px 0 0 var(--acc)}
+.live{display:flex;flex-direction:column;gap:12px}
+.lbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.lbar .t{flex:1;font-weight:700;font-size:18px}
+.small[disabled]{opacity:.4;cursor:default}
+.lrow{display:flex;flex-wrap:wrap;gap:8px}
+.small.big{min-height:52px;font-size:17px;border-color:var(--acc)}
+.last{margin:0;font-size:15px;color:var(--soft)}
+.lab2{font-size:13px;font-weight:700;color:var(--soft);text-transform:uppercase;letter-spacing:.06em}
+.seg{display:flex;border:2px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{flex:1;border:0;background:none;min-height:46px;font-weight:600;color:var(--soft);padding:4px}
+.seg button+button{border-left:2px solid var(--line)}
+.seg button[aria-pressed=true]{color:var(--acc);box-shadow:inset 0 -3px 0 var(--acc)}
+.ask{font-size:19px;font-weight:700}
+.cnt{font-size:14px;font-weight:600;color:var(--soft);margin-left:6px}
+.pick{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.pk{height:56px;border-radius:8px;border:0;background:var(--card);color:var(--black);font-weight:800;font-size:19px;line-height:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0;box-shadow:0 2px 5px rgba(0,0,0,.3);transition:transform .1s}
+.pk.r{color:var(--red)}
+.pk i{font-style:normal;font-size:17px}
+.pk.sel{box-shadow:0 0 0 3px var(--acc);transform:translateY(-3px)}
+.pk.trumpc{box-shadow:0 0 0 2px var(--acc),0 2px 5px rgba(0,0,0,.3)}
+.pk.dim{filter:brightness(.55)}
+.pk.gone{opacity:.1;cursor:default}
+.pk.taken{opacity:.25;box-shadow:none}
+.slots{display:flex;gap:10px;align-items:flex-end}
+.sgrp{display:flex;flex-direction:column;gap:4px;flex:5}
+.sgrp.up{flex:1.15;padding-left:10px;border-left:2px solid var(--line)}
+.srow{display:flex;gap:6px}
+.slt{flex:1;max-width:62px;aspect-ratio:.72;border:2px dashed var(--line);border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:var(--soft);padding:0;background:none}
+.slt.next{border-color:var(--acc);border-style:solid;box-shadow:0 0 12px rgba(255,207,51,.45);color:var(--acc)}
+.slt.full{border:0;background:var(--card);color:var(--black);font-size:19px;font-weight:800;line-height:1;gap:3px;box-shadow:0 2px 5px rgba(0,0,0,.3);animation:pop .18s ease-out}
+.slt.full.r{color:var(--red)}
+.slt.full i{font-style:normal;font-size:17px}
+.sgrp.up.on .lab2,.upw{color:var(--acc)}
+/* trump: gold tint, gold ring and a T badge, in every mode */
+.cd.trumpc,.pk.trumpc{background:#ffefb5}
+.cd.trumpc,.pk.trumpc{box-shadow:0 0 0 3px var(--acc),0 2px 6px rgba(0,0,0,.35)}
+.pk{position:relative}
+.cd.trumpc::before,.pk.trumpc::before{content:"T";position:absolute;top:3px;right:3px;width:16px;height:16px;border-radius:50%;background:var(--acc);color:#1b1500;font:800 10px/16px Figtree,system-ui,sans-serif;text-align:center}
+.cd.sm.trumpc::before{width:13px;height:13px;font-size:9px;line-height:13px;top:2px;right:2px}
+.cd.trumpc.ghost{box-shadow:0 0 0 3px var(--acc),0 0 0 6px var(--ghost),0 0 18px var(--ghost)}
+.slot .cd.win.trumpc,.ms .cd.win.trumpc{box-shadow:0 0 0 3px var(--acc),0 0 0 6px var(--ink)}
+.slot .cd.win,.ms .cd.win{box-shadow:0 0 0 3px var(--ink)}
+.trp{border:2px solid var(--acc);color:var(--acc);border-radius:99px;padding:0 10px;font-weight:700;font-size:15px}
+.tk{position:absolute;top:8px;left:10px;right:10px;display:flex;justify-content:space-between;gap:8px;z-index:1;pointer-events:none}
+.tkr{display:flex;align-items:center;gap:3px;font-size:11px;font-weight:700;color:var(--soft)}
+.tkr span{width:2.6em;text-align:right;margin-right:3px}
+.tkr i{width:8px;height:8px;border-radius:50%;border:1.5px solid var(--soft);opacity:.7}
+.tkr i.on{background:var(--acc);border-color:var(--acc);opacity:1}
+.tkr.th{flex-direction:row-reverse}
+.tkr.th span{text-align:left;margin:0 0 0 3px}
+.tkr.th i.on{background:#a2a7ad;border-color:#a2a7ad}
+.tk{justify-content:flex-start;align-items:center;gap:6px;font-size:11px;font-weight:700;color:var(--soft)}
+.tkd{display:flex;gap:3px}
+.tk .tkd i{width:8px;height:8px;border-radius:50%;border:1.5px solid var(--soft);opacity:.7}
+.tk .tkd i.us{background:var(--acc);border-color:var(--acc);opacity:1}
+.tk .tkd i.th{background:#a2a7ad;border-color:#a2a7ad;opacity:1}
+.pv{font-variant-numeric:tabular-nums}.pv.neg{color:#ff9aa4}.pv.pos{color:#9df2c0}
+.opt.sv,.ohead.sv{grid-template-columns:minmax(0,1fr) 120px}
+@media(max-width:640px){.tk{top:6px;left:8px;right:8px}.tkr{gap:2px}.tkr span{width:auto}}
+.mini{position:relative}
+.ask2{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.ask2 .who{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--acc)}
+.ask2.me .who{color:var(--ghost)}
+.ask2 .what{font-size:19px;font-weight:700}
+.ask2 .hint{margin-left:auto;font-size:14px;font-weight:600;color:var(--soft);border:1px solid var(--line);border-radius:99px;padding:1px 10px}
+.myw{display:flex;flex-direction:column;align-items:center;gap:6px;background:rgba(0,0,0,.2);border-radius:14px;padding:8px 8px 10px}
+.myw .lab2{text-align:center;font-size:12px}
+.myw:not(.act) .myh{filter:brightness(.82)}
+.myw:not(.act) .myh .cd{--w:46px}.myw:not(.act) .myh .cd .big{font-size:20px}
+.myw.act{background:none;border:2px solid var(--ghost);padding-bottom:24px}
+@keyframes pop{from{transform:scale(.6);opacity:.3}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.slt.full{animation:none}}
+.pk:active{transform:scale(.94)}
+.mini{display:grid;grid-template:". n ." auto "w c e" auto ". s ." auto/1fr auto 1fr;gap:4px 8px;align-items:center;justify-items:center;border:2px solid var(--line);border-radius:16px;padding:8px}
+.ms{display:flex;flex-direction:column;align-items:center;gap:3px;min-height:58px;text-align:center}
+.ms.n{grid-area:n}.ms.s{grid-area:s}.ms.w{grid-area:w}.ms.e{grid-area:e}
+.ms .nm{font-weight:700;font-size:15px}.ms.turn .nm{color:var(--acc)}
+.ms .pl{display:flex;flex-wrap:wrap;gap:3px;justify-content:center}
+.ms .act{font-size:14px;color:var(--soft)}
+.mc{grid-area:c;display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center;font-size:14px}
+.trbig{font-size:30px;line-height:1}
+.bids{display:flex;flex-wrap:wrap;gap:8px}
+.bids button{flex:1 1 28%;min-height:52px;font-size:17px;font-weight:700;border:2px solid var(--line);border-radius:10px;background:none;padding:6px 8px}
+.bids button:hover{border-color:var(--acc)}
+.bids button.ghost{border-color:var(--ghost);box-shadow:0 0 12px var(--ghost)}
+.bgrid{display:flex;flex-direction:column;gap:8px;width:100%}
+.brow{display:flex;gap:8px;align-items:center}
+.brow button{flex:1 1 0;min-height:46px;font-size:16px;font-weight:700;color:var(--ink);border:2px solid var(--line);border-radius:10px;background:none;padding:6px 8px;line-height:1.2}
+.brow button:hover{border-color:var(--acc)}
+.brow button.ghost{border-color:var(--ghost);box-shadow:0 0 12px var(--ghost)}
+.brow .sx{font-size:22px;line-height:1}
+.brow.al button{min-height:42px}.brow.al .sx{font-size:18px}
+.brow .rl{flex:none;width:3.4em;text-align:left;font-size:13px;font-weight:700;color:var(--soft)}
+.live .brow button{min-height:54px;font-size:17px}.live .brow.al button{min-height:46px}
+.live .brow .sx{font-size:26px}.live .brow.al .sx{font-size:20px}
+.bids .rl{flex:none;width:3.6em;font-size:14px;font-weight:700;color:var(--soft)}
+.rec{border:2px solid var(--ghost);border-radius:14px;padding:10px 12px;font-size:16px}
+.rec b{font-size:20px}.rec .v{color:var(--ghost);font-weight:700}
+.rec .alts{font-size:14px;color:var(--soft);margin-top:2px}
+.myh{display:flex;justify-content:center;gap:6px;flex-wrap:wrap}
+.myh .cd.ghost::after{bottom:-18px}
+.adj{display:grid;grid-template-columns:4em 52px 3em 52px 1fr;align-items:center;gap:8px;font-size:18px}
+.adj b{text-align:center;font-size:24px}
+.lsc{cursor:pointer}
+@media(max-width:640px){.live{gap:10px}.pick{gap:5px}.pk{height:52px;font-size:18px}.myh{gap:4px}.myh .cd{--w:52px}}
+/* phone layout */
+@media(max-width:640px){
+  header{padding:10px 12px 8px;gap:8px 12px}
+  .score{order:2}.score div{padding:3px 10px}.score span{font-size:12px}
+  .tabs{order:3;flex:1 1 100%;gap:6px}
+  .tseg{flex:1 1 0;padding:3px}.tseg+.tseg{flex:2 1 0}
+  .tabs button{flex:1 1 0;padding:6px 4px;font-size:15px;white-space:nowrap}
+  main{padding:0 12px 20px;gap:14px}
+  .table{padding-top:26px;gap:6px}
+  .seat.w .hand,.seat.e .hand{flex-wrap:nowrap;gap:0}
+  .seat.w .hand .cd+.cd,.seat.e .hand .cd+.cd{margin-left:-18px}
+  .center{grid-template:". tn ." auto "tw . te" auto ". ts ." auto "mid mid mid" auto/1fr 16px 1fr;gap:4px}
+  .slot{min-height:0}
+  .mid{max-width:none;margin-top:4px}
+  .ctrl{gap:6px;margin-top:10px}
+  .ctrl button{flex:1 1 auto;padding:6px 10px}
+  .ctrl .grow{display:none}
+  .box{padding:12px}
+  .opt,.ohead{grid-template-columns:minmax(0,1fr) 62px 84px;gap:6px;padding-left:6px;padding-right:6px}
+  .opt.one,.ohead.one{grid-template-columns:minmax(0,1fr) 62px}
+  .adj{grid-template-columns:3.6em 48px 2.6em 48px 1fr;gap:6px}
+  .brow{gap:6px}.brow .rl{width:3em}
+}
+@media(max-width:400px){
+  h1{font-size:24px}
+  .score b{font-size:20px}
+  .tabs button{font-size:14px}
+  .live .brow button{font-size:16px;padding:6px 4px}
+}
+.opt.one.sv,.ohead.one.sv{grid-template-columns:minmax(0,1fr) 120px}
+@media(max-width:640px){.opt.one.sv,.ohead.one.sv{grid-template-columns:minmax(0,1fr) 104px}}
+[hidden]{display:none!important}
+#failbar{position:sticky;top:0;z-index:50;background:#3a1d1d;color:#ffe3e3;border-bottom:2px solid #ffc9c9;padding:10px 14px;font-size:15px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+#failbar button{border:2px solid #ffc9c9;background:none;color:inherit;border-radius:10px;min-height:44px;padding:4px 12px;font-weight:700}
+</style>
+</head>
+<body>
+<header>
+  <h1>Euchre bots</h1>
+  <div class="tabs" role="group" aria-label="Mode">
+    <span class="tseg"><button id="mLive" aria-pressed="true">Live Play</button></span>
+    <span class="tseg"><button id="mWatch" aria-pressed="false">Watch</button><button id="mPlay" aria-pressed="false">Practice</button></span>
+  </div>
+  <div class="score" id="score"></div>
+</header>
+<main>
+  <section>
+    <div class="live" id="live" hidden></div>
+    <div id="classic">
+    <div class="table" id="table"><div class="load" id="loading">Loading the bots…</div></div>
+    <div class="ctrl">
+      <button id="bBack" aria-label="Back one decision">◀ Back</button>
+      <button id="bPlay" aria-label="Autoplay: tap again to change speed or pause">Autoplay</button>
+      <button id="bStep" aria-label="Forward one decision">Step ▶</button>
+      <span class="grow"></span>
+      <button id="bNew">New game</button>
+    </div>
+    <div class="ctrl">
+      <label id="showAllWrap"><input type="checkbox" id="showAll" checked> <span id="showAllLab">Peek at the bots' cards</span></label>
+      <label id="ghostWrap" hidden><input type="checkbox" id="ghost" checked> Show the bot's pick for my seat</label>
+      <span class="think" id="think"></span>
+    </div>
+    </div>
+  </section>
+  <aside>
+    <div class="box dbox"><button class="info" id="bInfo" aria-expanded="false" aria-controls="howto" aria-label="How to read it">i</button>
+    
+    <div id="decision"><h2>Decision</h2><p>The bots' reasoning for each bid and card shows here.</p></div>
+    <div id="howto" hidden><h2>How to read it</h2>
+      <p>Each option shows its <b>expected points</b> for the deciding side this hand. Positive is good for that side.</p>
+      <p>The bot's pick is the trained network playing on instinct. The number beside each option is worked out by playing that option out: the page deals the hidden cards 60 ways that fit what the deciding seat can see, takes the option, and lets the bot play the rest of the hand. It's the average points for that seat's side this hand.</p>
+      <p><b>Live Play</b> follows a real game at a real table. Tap in your 5 cards and the up card, then each bid and each card the others play. On your turns it shows the Pro bot's pick for your seat. It never sees anyone else's cards: it guesses the hidden hands from what has been played. The dealer moves on by itself, and you can fix the score or the dealer, skip a hand or end one early. Your game is saved on this device.</p>
+      <p>Once trump is set, every trump card, both bowers included, is tinted gold with a gold ring and a small T.</p>
+      <p>In Practice you can step back to any of your decisions and choose differently; the game carries on from there.</p>
+    </div></div>
+  </aside>
+</main>
+<script src="engine.js"></script>
+<script>
+{
+const E = window.Euchre;
+const SEATS = ['South', 'West', 'North', 'East'];
+const POS = ['s', 'w', 'n', 'e'];
+const SUITS = ['♣', '♦', '♥', '♠'], SUITN = ['clubs', 'diamonds', 'hearts', 'spades'];
+const RANKS = ['9', '10', 'J', 'Q', 'K', 'A'];
+const K = 100, MARGIN = 0.15;
+const SPEEDS = [[900, 'Normal'], [300, 'Fast'], [1800, 'Slow']];
+const $ = id => document.getElementById(id);
+const red = s => s === 1 || s === 2;
+const cardText = c => RANKS[E.rank(c)] + SUITS[E.suit(c)];
+let net = null;
+let S = null;            // state: {mode, seed, hands:[{dealer, scores, deck, steps:[]}], h, i, playing, strength, speed, showAll, ghost}
+let busy = false, timer = null, ghostCache = {}, pend = {};
+
+function fresh(mode) {
+  const seed = Math.floor(Math.random() * 1e9);
+  const r = E.mulberry(seed);
+  return { mode, seed, hands: [newHand(seed, 0, Math.floor(r() * 4), [0, 0])], h: 0, i: 0, playing: false,
+    strength: 'net', speed: 900, showAll: mode === 'watch', ghost: true };
+}
+function newHand(seed, idx, dealer, scores) {
+  const deck = E.shuffle([...Array(24).keys()], E.mulberry(seed * 7 + idx * 101 + 13));
+  return { dealer, scores: scores.slice(), deck, steps: [] };
+}
+function stateAt(h, i) {
+  const H = S.hands[h]; const g = new E.Game(H.dealer, H.scores).deal(H.deck);
+  for (let k = 0; k < i; k++) g.step(H.steps[k].a);
+  return g;
+}
+const human = seat => S.mode === 'play' && seat === 0;
+function matchOver(g) { return g.done && (g.scores[0] + g.done[0] >= 10 || g.scores[1] + g.done[1] >= 10); }
+
+function actLabel(g, a) {
+  const s = g.toAct;
+  if (a === E.PASS) return 'Pass';
+  if (a === E.ORDER || a === E.ORDER_ALONE) {
+    const base = s === g.dealer ? 'Pick it up' : 'Order up';
+    return base + (a === E.ORDER_ALONE ? ' alone' : '');
+  }
+  if (a >= E.NAME_ALONE) return 'Call ' + SUITS[a - E.NAME_ALONE] + ' alone';
+  if (a >= E.NAME) return 'Call ' + SUITS[a - E.NAME];
+  if (g.phase === 1) return 'Discard ' + cardText(a);
+  return (g.trick.length ? 'Play ' : 'Lead ') + cardText(a);
+}
+function labelHTML(text) { return text.replace(/([♦♥])/g, '<span class="sr">$1</span>'); }
+
+// Expected points for each option: deal the hidden cards many ways from the deciding seat's view,
+// take the option, then let the bot play the rest of the hand out. It runs in short slices so the
+// page never locks up, and only for the decision on screen.
+const QN = 60;
+let qJob = null;
+function wantQ(an, g, seedKey, onDone) {
+  if (!an || an.q || an.forced || !an.legal || an.legal.length < 2) return;
+  if (qJob && qJob.an === an && !qJob.cancel) return;
+  if (qJob) qJob.cancel = true;
+  const job = { an, cancel: false, k: 0 }; qJob = job;
+  const legal = an.legal.slice(), g0 = g.clone(), me = g0.toAct, t = me % 2, rnd = E.mulberry(hashStr('q|' + seedKey)), tot = {};
+  legal.forEach(a => tot[a] = 0);
+  const slice = () => {
+    if (job.cancel) return;
+    const end = Date.now() + 25;
+    try {
+      while (job.k < QN && Date.now() < end) {
+        const w = E.sampleWorld(g0, me, rnd);
+        for (const a of legal) { const c = w.clone(); let r = c.step(a), n = 0; while (r === null && n++ < 60) r = c.step(net.act(c)); if (r) tot[a] += r[t] - r[1 - t]; }
+        job.k++;
+      }
+    } catch (err) { console.error(err); if (qJob === job) qJob = null; return; }
+    an.qp = job.k / QN;
+    if (job.k < QN) { const el = document.getElementById('qprog'); if (el) el.textContent = Math.round(an.qp * 100) + '%'; setTimeout(slice, 0); return; }
+    const q = {}; legal.forEach(a => q[a] = tot[a] / QN); an.q = q; delete an.qp;
+    if (qJob === job) qJob = null;
+    try { onDone(); } catch (err) { console.error(err); }
+  };
+  setTimeout(slice, 0);
+}
+const sgn = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2);
+const ptsCls = v => v < 0 ? 'neg' : 'pos';
+function optRowsHTML(pre, an, chosen) {
+  const legal = (an.legal || Object.keys(an.probs).map(Number)).slice();
+  const q = an.q, pick = botPick(an);
+  const key = a => q ? q[a] : (an.probs[a] || 0);
+  legal.sort((a, b) => key(b) - key(a));
+  const rows = legal.map(a => `<div class="opt one sv ${a === chosen ? 'chosen' : ''}"><span class="lab">${labelHTML(actLabel(pre, a))}${a === pick && chosen !== pick ? '<em>bot</em>' : ''}</span><span class="pts ${q ? ptsCls(q[a]) : ''}">${q ? sgn(q[a]) : '…'}</span></div>`).join('');
+  return `<div class="ohead one sv"><span>Option</span><span>Searched value</span></div><div class="opts">${rows}</div><p class="note">${q ? 'Expected points for this side this hand, from playing each option out over ' + QN + ' guessed deals of the hidden cards.' : 'Working out the points… <span id="qprog">' + Math.round((an.qp || 0) * 100) + '%</span>'}</p>`;
+}
+async function analyse(g, h, i, withSearch) {
+  const n = net.analyse(g);
+  const an = { probs: n.probs, value: n.value, netPick: n.action, legal: g.legal() };
+  if (withSearch && an.legal.length > 1) {
+    $('think').textContent = SEATS[g.toAct] + ' is thinking…';
+    const r = await E.search(net, g, K, MARGIN, E.mulberry(S.seed ^ (h * 7919 + i * 131 + 1)), p => { $('think').textContent = SEATS[g.toAct] + ' is thinking… ' + Math.round(p * 100) + '%'; });
+    an.means = r.means; an.searchPick = r.pick; an.overrode = r.overrode;
+    $('think').textContent = '';
+  }
+  return an;
+}
+const botPick = an => an.searchPick !== undefined ? an.searchPick : an.netPick;
+
+async function advance() {
+  if (busy || !S) return false;
+  const H = S.hands[S.h];
+  if (S.i < H.steps.length) { S.i++; render(); return true; }
+  const g = stateAt(S.h, S.i);
+  if (g.done) {
+    if (matchOver(g)) { S.playing = false; render(); return false; }
+    if (S.h + 1 >= S.hands.length) {
+      const sc = [g.scores[0] + g.done[0], g.scores[1] + g.done[1]];
+      S.hands.push(newHand(S.seed, S.h + 1, (H.dealer + 1) % 4, sc));
+    }
+    S.h++; S.i = 0; render(); return true;
+  }
+  if (human(g.toAct)) { render(); return false; }
+  busy = true;
+  try {
+    const an = await analyseAt(S.h, S.i);
+    if (S.hands[S.h] !== H || S.i !== H.steps.length) return false;   // state moved while thinking
+    H.steps.push({ a: botPick(an), seat: g.toAct, by: 'bot', an, label: actLabel(g, botPick(an)) });
+    S.i++;
+  } finally { busy = false; }
+  render(); return true;
+}
+function schedule() {
+  clearTimeout(timer);
+  if (!S.playing || S.mode === 'live') return;
+  const g = stateAt(S.h, S.i);
+  let d = S.speed;
+  if (g.phase === 3 && g.trick.length === 0 && g.trickNo > 0) d = S.speed * 1.6;   // let a finished trick sit
+  if (g.done) d = S.speed * 3;
+  timer = setTimeout(async () => { const moved = await advance(); if (moved) schedule(); else if (S.playing && !waitingHuman()) schedule(); }, d);
+}
+function waitingHuman() { const g = stateAt(S.h, S.i); return !g.done && human(g.toAct) && S.i === S.hands[S.h].steps.length; }
+
+async function humanAct(a) {
+  const H = S.hands[S.h]; const g = stateAt(S.h, S.i);
+  if (!human(g.toAct) || busy) return;
+  let an;
+  busy = true; try { an = await analyseAt(S.h, S.i); } finally { busy = false; }
+  if (S.i < H.steps.length) {
+    if (H.steps[S.i].a === a) { S.i++; render(); schedule(); return; }
+    H.steps.splice(S.i); S.hands.splice(S.h + 1);   // choose differently: drop what came after
+  }
+  H.steps.push({ a, seat: 0, by: 'you', an, label: actLabel(g, a) });
+  S.i++; render(); schedule();
+}
+function analyseAt(h, i) {
+  const key = h + ':' + i, cache = ghostCache, pc = pend;
+  if (cache[key]) return Promise.resolve(cache[key]);
+  if (pc[key]) return pc[key];
+  const g = stateAt(h, i); const legal = g.legal();
+  const p = (legal.length === 1 ? Promise.resolve({ probs: { [legal[0]]: 1 }, legal, netPick: legal[0], forced: true, value: net.analyse(g).value, q: { [legal[0]]: net.analyse(g).value * 4 } })
+    : analyse(g, h, i, S.strength === 'search')).then(an => { cache[key] = an; delete pc[key]; return an; }, err => { delete pc[key]; throw err; });
+  pc[key] = p; return p;
+}
+async function computeGhost() {
+  const g = stateAt(S.h, S.i);
+  if (g.done) return;
+  const H = S.hands[S.h];
+  if (S.i < H.steps.length && H.steps[S.i].an) return;
+  const key = S.h + ':' + S.i;
+  if (ghostCache[key] || pend[key]) return;
+  if (human(g.toAct) && !S.ghost) return;
+  const sv = S;
+  await analyseAt(S.h, S.i);
+  if (S === sv) render();
+}
+
+function cardHTML(c, cls = '', attrs = '') {
+  return `<button class="cd ${red(E.suit(c)) ? 'r' : ''} ${cls}" ${attrs} aria-label="${RANKS[E.rank(c)]} of ${SUITN[E.suit(c)]}"><span class="ix">${RANKS[E.rank(c)]}<i>${SUITS[E.suit(c)]}</i></span><span class="big">${SUITS[E.suit(c)]}</span></button>`;
+}
+const backHTML = (cls = '') => `<span class="cd back ${cls}" aria-hidden="true"></span>`;
+const isTrump = (c, t) => t !== null && E.effSuit(c, t) === t;
+
+function render() {
+  try { render0(); } catch (err) { renderFailed(err); }
+}
+function renderFailed(err) {
+  console.error(err);
+  if (S && S.mode === 'live' && L && (L.hand || L.panel || L.setup.mine.length) && !renderFailed.busy) {
+    renderFailed.busy = true;
+    L.hand = null; L.panel = null; L.setup = { mine: [], up: null };
+    L.last = "I couldn't open the last hand on this device, so I cleared it. The score and games are kept.";
+    liveSave();
+    try { render0(); renderFailed.busy = false; return; } catch (e2) { err = e2; }
+    renderFailed.busy = false;
+  }
+  showFail(err);
+}
+function render0() {
+  if (!net) return;
+  const isLive = S.mode === 'live';
+  $('live').hidden = !isLive; $('classic').hidden = isLive;
+  if (isLive) return renderLive();
+  const H = S.hands[S.h]; const g = stateAt(S.h, S.i);
+  const atEnd = S.i === H.steps.length;
+  const turnSeat = g.done ? -1 : g.toAct;
+  const myTurn = !g.done && human(g.toAct);
+  const ghostKey = S.h + ':' + S.i;
+  const gan = g.done ? null : ((H.steps[S.i] && H.steps[S.i].an) || ghostCache[ghostKey] || null);
+  const showGhost = myTurn && S.ghost && gan;
+  const legal = myTurn ? g.legal() : [];
+  // score
+  const us = S.mode === 'play' ? 'You & North' : 'North & South', them = 'West & East';
+  $('score').innerHTML = `<div><b>${g.scores[0]}</b><span>${us}</span></div><div><b>${g.scores[1]}</b><span>${them}</span></div>`;
+  // seats
+  let html = '';
+  for (let s = 0; s < 4; s++) {
+    const side = s === 1 || s === 3;
+    const faceUp = S.showAll || human(s) || (S.mode === 'watch');
+    const reveal = S.mode === 'watch' ? true : (human(s) || S.showAll);   // Watch always shows every hand
+    let cards = g.hands[s];
+    const pills = [];
+    if (s === g.dealer) pills.push('<span class="pill d">Dealer</span>');
+    if (g.maker === s) pills.push(`<span class="pill m">Called ${labelHTML(SUITS[g.trump])}${g.alone ? ' alone' : ''}</span>`);
+    if (g.out === s) pills.push('<span class="pill o">Sitting out</span>');
+    const name = human(s) ? 'You' : SEATS[s];
+    let hand = '';
+    if (g.out !== s) {
+      hand = cards.map(c => {
+        if (!reveal) return backHTML(side ? 'sm' : '');
+        let cls = side ? 'sm' : '';
+        if (isTrump(c, g.trump)) cls += ' trumpc';
+        let attrs = 'tabindex="-1" disabled';
+        if (human(s) && myTurn && (g.phase === 1 || g.phase === 3)) {
+          if (legal.includes(c)) { cls += ' legal'; attrs = `data-a="${c}"`; } else cls += ' dim';
+          if (showGhost && botPick(gan) === c) cls += ' ghost';
+        }
+        return cardHTML(c, cls, attrs);
+      }).join('');
+    }
+    html += `<div class="seat ${POS[s]}"><div class="tag ${turnSeat === s ? 'turn' : ''}"><span class="nm">${name}${turnSeat === s ? ' ▸' : ''}</span>${pills.join('')}</div><div class="hand">${hand}</div></div>`;
+  }
+  // center: trick or upcard
+  const slots = ['', '', '', ''];
+  let mid = '';
+  if (g.phase === 0 || g.phase === 2 || (g.phase === 1)) {
+    if (g.phase === 0 || g.phase === 1) mid += `<div>Up card</div>${cardHTML(g.upcard, '', 'tabindex="-1" disabled')}`;
+    else mid += `<div>Turned down</div>${cardHTML(g.upcard, 'dim', 'tabindex="-1" disabled')}<div>Round 2: name any other suit</div>`;
+    if (g.phase === 1) mid += `<div>${SEATS[g.dealer]} picked it up and discards</div>`;
+  } else {
+    let shown = g.trick, winner = null;
+    if (!g.trick.length && g.lastTrick && g.history.length && g.history[g.history.length - 1][2] === 3) { shown = g.lastTrick.cards; winner = g.lastTrick.winner; }
+    for (const [p, c] of shown) slots[p] = cardHTML(c, (p === winner ? 'win ' : '') + (isTrump(c, g.trump) ? 'trumpc' : ''), 'tabindex="-1" disabled');
+    mid += `<div>Trump</div><b class="${red(g.trump) ? 'sr' : ''}" style="font-size:34px;line-height:1">${SUITS[g.trump]}</b><div>Trick ${Math.min(g.trickNo + 1, 5)} of 5</div>`;
+    if (winner !== null) mid += `<div><b>${human(winner) ? 'You take' : SEATS[winner] + ' takes'}</b> the trick</div>`;
+  }
+  if (g.done) {
+    const mt = g.maker % 2, m = g.tricks[mt];
+    const who = g.maker === 0 && S.mode === 'play' ? 'You' : SEATS[g.maker];
+    const res = m === 5 ? (g.alone ? 'swept all 5 alone for 4 points' : 'took all 5 for 2 points') : m >= 3 ? `made it with ${m} tricks for 1 point` : `got euchred: ${m} tricks, 2 points to the other team`;
+    mid += `<div class="banner"><b>${who} ${res}</b></div>`;
+    if (matchOver(g)) {
+      const fin = [g.scores[0] + g.done[0], g.scores[1] + g.done[1]];
+      const w = fin[0] >= 10 ? (S.mode === 'play' ? 'You and North win' : 'North and South win') : 'West and East win';
+      mid += `<div class="banner"><b>${w} ${Math.max(...fin)} to ${Math.min(...fin)}</b></div>`;
+    }
+  }
+  if (myTurn && (g.phase === 0 || g.phase === 2)) {
+    const pick = showGhost ? botPick(gan) : -1;
+    mid += bidHTML(g, pick, a => `data-a="${a}"`);
+    if (pick >= 0) mid += `<div class="note">Glowing: the bot's pick</div>`;
+  } else if (myTurn) mid += `<div><b>Your turn</b>: tap a card</div>`;
+  const center = `<div class="center"><div class="slot tn">${slots[2]}</div><div class="slot tw">${slots[1]}</div><div class="mid">${mid}</div><div class="slot te">${slots[3]}</div><div class="slot ts">${slots[0]}</div></div>`;
+  $('table').innerHTML = tricksHTML(g, S.mode === 'play' ? ['Us', 'Them'] : ['N–S', 'W–E']) + html + center;
+  // decision panel: the decision just made, or the ghost for my pending turn
+  renderDecision(g, gan, myTurn);
+  const sp = SPEEDS.find(x => x[0] === S.speed);
+  $('bPlay').textContent = S.playing ? 'Autoplay: ' + (sp ? sp[1] : 'Normal') : 'Autoplay';
+  $('bBack').disabled = S.h === 0 && S.i === 0;
+  $('ghostWrap').hidden = S.mode !== 'play';
+  $('showAllWrap').hidden = S.mode !== 'play';
+  $('showAll').checked = S.showAll; $('ghost').checked = S.ghost;
+  $('mLive').setAttribute('aria-pressed', 'false'); $('mWatch').setAttribute('aria-pressed', S.mode === 'watch'); $('mPlay').setAttribute('aria-pressed', S.mode === 'play');
+  window.claude?.hot?.snapshot?.(() => S);
+  if (!g.done && !gan) computeGhost();
+}
+
+function renderDecision(g, gan, myTurn) {
+  const H = S.hands[S.h];
+  const next = H.steps[S.i];
+  let st = null, pre = null, title = '', idx = S.i;
+  if (g.done) {
+    if (!S.i) { $('decision').innerHTML = '<h2>Hand over</h2>'; return; }
+    st = H.steps[S.i - 1]; pre = stateAt(S.h, S.i - 1); idx = S.i - 1;
+    title = 'Last decision: ' + (st.by === 'you' ? 'You' : SEATS[st.seat]) + ', ' + st.label;
+  } else if (myTurn && !next) {
+    if (!S.ghost) { $('decision').innerHTML = `<h2>Your turn</h2><p>Turn on “Show the bot's pick” to see what the bot would do here.</p>`; return; }
+    if (!gan) { $('decision').innerHTML = `<h2>Your turn</h2><p>Working out what the bot would do in your seat…</p>`; return; }
+    st = { an: gan, seat: 0, by: 'ghost' }; pre = g; title = 'Your turn: what the bot would do';
+  } else {
+    pre = g;
+    const who = human(g.toAct) ? 'You' : SEATS[g.toAct];
+    if (next) { st = next; title = who + (next.by === 'you' ? ' chose: ' : ' chooses: ') + next.label; }
+    else if (gan) { st = { an: gan, seat: g.toAct, by: 'next' }; title = who + ' to act: ' + actLabel(g, botPick(gan)); }
+    else { $('decision').innerHTML = `<h2>${who} to act</h2><p>Working out ${who}'s options…</p>`; return; }
+  }
+  const an = st.an;
+  if (!an) { $('decision').innerHTML = `<h2>${labelHTML(title)}</h2>`; return; }
+  const chosen = st.by === 'ghost' ? null : st.by === 'next' ? botPick(an) : st.a;
+  const legal = an.legal || Object.keys(an.probs).map(Number);
+  const rows = optRowsHTML(pre, an, chosen);
+  { const sv = S; wantQ(an, pre, S.seed + ':' + S.h + ':' + idx, () => { if (S === sv && S.mode !== 'live') render(); }); }
+  let lines = [];
+  if (an.forced) lines.push('Only one legal option.');
+  else {
+    const ev = an.value * 4;
+    if (!(S.mode === 'watch' && an.means)) lines.push(`${st.by === 'ghost' || st.by === 'you' ? 'Your' : SEATS[st.seat]} value pre ${pre.phase === 3 ? 'card' : pre.phase === 1 ? 'discard' : 'bid'} <b class="pv ${ptsCls(ev)}">${sgn(ev)}</b>`);
+    if (an.overrode && S.mode !== 'watch') lines.push('Search overruled Pro here.');
+    if (st.by === 'you') lines.push(st.a === botPick(an) ? 'You made the same choice as the bot.' : `The bot would have chosen ${labelHTML(actLabel(pre, botPick(an)))}.`);
+  }
+  const canSearch = false;
+  $('decision').innerHTML = `<h2>${labelHTML(title)}</h2>${lines.map(l => `<p>${l}</p>`).join('')}
+    ${rows}
+    ${canSearch ? '<p><button class="small" id="runSearch">See what Superhuman would do</button></p>' : ''}`;
+  if (canSearch) $('runSearch').onclick = async () => {
+    if (busy) return; busy = true;
+    try { const r = await analyse(pre, S.h, idx, true); Object.assign(st.an, { means: r.means, searchPick: r.searchPick, overrode: r.overrode }); } finally { busy = false; }
+    render();
+  };
+}
+
+function pause() { if (S) S.playing = false; clearTimeout(timer); }
+$('table').addEventListener('click', e => { if (!S) return; const b = e.target.closest('[data-a]'); if (b) humanAct(+b.dataset.a); });
+$('bPlay').onclick = () => {
+  if (!S.playing) { S.playing = true; S.speed = SPEEDS[0][0]; }
+  else { const k = SPEEDS.findIndex(x => x[0] === S.speed); if (k < 0 || k === SPEEDS.length - 1) S.playing = false; else S.speed = SPEEDS[k + 1][0]; }
+  render(); schedule();
+};
+$('bInfo').onclick = () => { const h = $('howto'); h.hidden = !h.hidden; $('bInfo').setAttribute('aria-expanded', !h.hidden); };
+$('bStep').onclick = async () => { pause(); await advance(); };
+$('bBack').onclick = () => {
+  pause();
+  if (S.i > 0) S.i--; else if (S.h > 0) { S.h--; S.i = S.hands[S.h].steps.length; }
+  render();
+};
+$('bNew').onclick = () => { clearTimeout(timer); ghostCache = {}; pend = {}; const keep = { strength: S.strength, speed: S.speed }; S = fresh(S.mode); Object.assign(S, keep); render(); schedule(); };
+$('mLive').onclick = () => { if (S.mode === 'live') return; pause(); S = Object.assign(fresh('live'), { strength: S.strength, speed: S.speed, live: L }); render(); };
+$('mWatch').onclick = () => { if (S.mode === 'watch') return; clearTimeout(timer); ghostCache = {}; pend = {}; S = Object.assign(fresh('watch'), { strength: S.strength, speed: S.speed }); render(); schedule(); };
+$('mPlay').onclick = () => { if (S.mode === 'play') return; clearTimeout(timer); ghostCache = {}; pend = {}; S = Object.assign(fresh('play'), { strength: S.strength, speed: S.speed }); render(); schedule(); };
+$('showAll').onchange = e => { S.showAll = e.target.checked; render(); };
+$('ghost').onchange = e => { S.ghost = e.target.checked; render(); };
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'SELECT' || !S || S.mode === 'live') return;
+  if (e.key === 'ArrowLeft') $('bBack').click();
+  else if (e.key === 'ArrowRight') $('bStep').click();
+  else if (e.key === ' ' && e.target === document.body) { e.preventDefault(); $('bPlay').click(); }
+});
+
+// ---------- Live: follow a real game at a real table ----------
+const LN = ['You', 'Left', 'Partner', 'Right'];
+const LPOS = ['s', 'w', 'n', 'e'];
+const LKEY = 'euchre-live-v1';
+let L = null, U = [];
+const liveCache = {}, livePend = {};
+function newLive() { return { scores: [0, 0], games: [0, 0], dealer: 0, hand: null, setup: { mine: [], up: null }, last: null, over: null, panel: null }; }
+function liveLoad() {
+  try { const d = JSON.parse(localStorage.getItem(LKEY) || 'null'); if (d && d.L && typeof d.L === 'object') { L = liveFix(d.L); U = Array.isArray(d.U) ? d.U : []; return; } } catch (e) {}
+  L = newLive(); U = [];
+}
+function liveFix(x) {
+  const n = newLive(); if (!x || typeof x !== 'object') return n;
+  const ok2 = a => Array.isArray(a) && a.length === 2 && a.every(v => typeof v === 'number' && v >= 0);
+  if (ok2(x.scores)) n.scores = x.scores; if (ok2(x.games)) n.games = x.games;
+  if ([0, 1, 2, 3].includes(x.dealer)) n.dealer = x.dealer;
+  if (typeof x.last === 'string') n.last = x.last;
+  if (x.over && [0, 1].includes(x.over.w) && ok2(x.over.sc)) n.over = x.over;
+  const h = x.hand;
+  if (h && Array.isArray(h.mine) && h.mine.length === 5 && typeof h.up === 'number' && Array.isArray(h.acts) && [0, 1, 2, 3].includes(h.dealer) && ok2(h.scores)) n.hand = h;
+  else if (x.setup && Array.isArray(x.setup.mine) && x.setup.mine.length <= 5) n.setup = { mine: x.setup.mine.filter(c => c >= 0 && c < 24), up: typeof x.setup.up === 'number' ? x.setup.up : null };
+  if (typeof x.panel === 'string') n.panel = x.panel;
+  return n;
+}
+function liveSave() { try { localStorage.setItem(LKEY, JSON.stringify({ L, U: U.slice(-150) })); } catch (e) {} if (S) S.live = L; }
+function pushUndo() { U.push(JSON.stringify(L)); if (U.length > 150) U.shift(); }
+const team = s => s % 2;                 // 0 = you and partner, 1 = left and right
+const TEAMN = ['Us', 'Them'];
+
+// Build the engine state from what has been entered. Hidden hands get stand-in cards
+// that are swapped as real cards appear; the bot never reads them (search resamples them).
+function liveGame(H) {
+  const known = new Set([...H.mine, H.up]);
+  const pool = [...Array(24).keys()].filter(c => !known.has(c));
+  const deck = [...H.mine, ...pool.slice(0, 15), H.up, ...pool.slice(15)];
+  const g = new E.Game(H.dealer, H.scores).deal(deck);
+  const ev = [];
+  for (const a of H.acts) {
+    const s = g.toAct, ph = g.phase;
+    if (ph === 1 && s !== 0) {
+      const h = g.hands[s]; const c = h.find(x => x !== g.upcard); g.step(c === undefined ? h[0] : c);
+      ev.push({ seat: s, phase: ph, label: 'Discards' }); continue;
+    }
+    if (ph === 3 && s !== 0) ensureHas(g, s, a);
+    const label = actLabel(g, a);
+    g.step(a); ev.push({ seat: s, phase: ph, a, label });
+  }
+  return { g, ev };
+}
+function ensureHas(g, p, c) {
+  const h = g.hands[p]; if (h.includes(c)) return;
+  let v = h.findIndex(x => !(g.pickedUp && p === g.dealer && x === g.upcard)); if (v < 0) v = 0;
+  const x = h[v]; let placed = false;
+  for (let q = 1; q < 4 && !placed; q++) { if (q === p) continue; const i = g.hands[q].indexOf(c); if (i >= 0) { g.hands[q][i] = x; g.hands[q].sort((a, b) => a - b); placed = true; } }
+  if (!placed) { const i = g.kitty.indexOf(c); if (i >= 0) { g.kitty[i] = x; placed = true; } }
+  if (!placed && g.discard === c) { g.discard = x; placed = true; }
+  h[v] = c; h.sort((a, b) => a - b);
+}
+function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function liveKey() { return 'pro|' + JSON.stringify(L.hand); }   // Live uses Pro only
+function liveAnalyse(g, key) {
+  if (liveCache[key] || livePend[key]) return;
+  const legal = g.legal();
+  if (legal.length === 1) { liveCache[key] = { probs: { [legal[0]]: 1 }, legal, netPick: legal[0], forced: true, value: net.analyse(g).value, q: { [legal[0]]: net.analyse(g).value * 4 } }; return; }
+  const n = net.analyse(g); const an = { probs: n.probs, value: n.value, netPick: n.action, legal };
+  liveCache[key] = an; return;   // Superhuman is off in Live for now
+  livePend[key] = E.search(net, g, K, MARGIN, E.mulberry(hashStr(key)), p => {
+    const el = $('lprog'); if (el && S.mode === 'live' && L.hand && liveKey() === key) el.textContent = 'Thinking… ' + Math.round(p * 100) + '%';
+  }).then(r => {
+    an.means = r.means; an.searchPick = r.pick; an.overrode = r.overrode; liveCache[key] = an; delete livePend[key];
+    if (S.mode === 'live' && L.hand && liveKey() === key) render();
+  });
+}
+function liveAct(a) {
+  pushUndo();
+  L.hand.acts.push(a);
+  let { g } = liveGame(L.hand);
+  while (!g.done && g.phase === 1 && g.toAct !== 0) { L.hand.acts.push(-1); g = liveGame(L.hand).g; }
+  if (g.done) liveFinish(g);
+  liveSave(); render();
+}
+function liveFinish(g) {
+  const pts = g.done, mt = g.maker % 2, m = g.tricks[mt];
+  const who = LN[g.maker], won = pts[0] ? 0 : 1, p = pts[won];
+  const how = m === 5 ? (g.alone ? 'swept it alone' : 'took all 5') : m >= 3 ? `made it with ${m}` : `got euchred with ${m}`;
+  L.last = `${who} called it and ${how}. ${TEAMN[won]} +${p}.`;
+  L.hand = null; L.setup = { mine: [], up: null }; L.dealer = (g.dealer + 1) % 4;
+  L.scores[won] += p; liveCheckOver();
+}
+function liveCheckOver() {
+  const w = L.scores[0] >= 10 ? 0 : L.scores[1] >= 10 ? 1 : -1;
+  if (w >= 0 && !L.over) { L.over = { w, sc: L.scores.slice() }; L.games[w]++; }
+}
+function liveResult(t, p) {
+  pushUndo();
+  const d = L.hand ? L.hand.dealer : L.dealer;
+  if (t >= 0) L.scores[t] += p;
+  L.last = t >= 0 ? `Entered by hand: ${TEAMN[t]} +${p}.` : 'Hand skipped with no points.';
+  L.hand = null; L.setup = { mine: [], up: null }; L.dealer = (d + 1) % 4; L.panel = null;
+  liveCheckOver(); liveSave(); render();
+}
+const pkHTML = (c, cls, attr) => `<button class="pk ${red(E.suit(c)) ? 'r' : ''} ${cls}" ${attr} aria-label="${RANKS[E.rank(c)]} of ${SUITN[E.suit(c)]}">${RANKS[E.rank(c)]}<i>${SUITS[E.suit(c)]}</i></button>`;
+function picker(stateOf) {
+  let h = '<div class="pick">';
+  for (let s = 0; s < 4; s++) for (let r = 0; r < 6; r++) { const c = s * 6 + r; const [cls, attr] = stateOf(c); h += pkHTML(c, cls, attr); }
+  return h + '</div>';
+}
+function recHTML(g, an) {
+  if (!an) return `<div class="rec"><span id="lprog">Thinking…</span></div>`;
+  if (an.forced) return `<div class="rec">Only one legal option: <b>${labelHTML(actLabel(g, an.legal[0]))}</b></div>`;
+  const pick = botPick(an);
+  const val = a => an.q ? an.q[a] : (an.probs[a] || 0);
+  const fmt = a => an.q ? ' ' + sgn(an.q[a]) : '';
+  const alts = an.legal.filter(a => a !== pick).sort((a, b) => val(b) - val(a)).slice(0, 2);
+  return `<div class="rec"><div>Bot: <b>${labelHTML(actLabel(g, pick))}</b> <span class="v">${fmt(pick)}</span></div>${an.q ? (alts.length ? `<div class="alts">Others: ${alts.map(a => labelHTML(actLabel(g, a)) + fmt(a)).join(' · ')}</div>` : '') : '<div class="alts">Working out the points…</div>'}</div>`;
+}
+// Bid buttons, same layout everywhere: Pass across the top, then the calls, then the alone calls
+function bidHTML(g, pick, at) {
+  const lg = g.legal(), gh = a => a === pick ? 'ghost' : '';
+  const sx = x => `<span class="sx ${red(x) ? 'sr' : ''}">${SUITS[x]}</span>`;
+  let h = '<div class="bgrid">';
+  if (lg.includes(E.PASS)) h += `<div class="brow"><button class="${gh(E.PASS)}" ${at(E.PASS)}>Pass</button></div>`;
+  if (g.phase === 0) h += `<div class="brow">${lg.filter(a => a !== E.PASS).map(a => `<button class="${gh(a)}" ${at(a)}>${actLabel(g, a)}</button>`).join('')}</div>`;
+  else {
+    h += `<div class="brow"><span class="rl">Call</span>${lg.filter(a => a >= E.NAME && a < E.NAME_ALONE).map(a => `<button class="${gh(a)}" ${at(a)} aria-label="Call ${SUITN[a - E.NAME]}">${sx(a - E.NAME)}</button>`).join('')}</div>`;
+    h += `<div class="brow al"><span class="rl">Alone</span>${lg.filter(a => a >= E.NAME_ALONE).map(a => `<button class="${gh(a)}" ${at(a)} aria-label="Call ${SUITN[a - E.NAME_ALONE]} alone">${sx(a - E.NAME_ALONE)}</button>`).join('')}</div>`;
+  }
+  return h + '</div>';
+}
+const lvAt = a => `data-lv="bid:${a}"`;
+// small corner tracker: one pip per trick won, five per team
+function tricksHTML(g, names) {
+  if (g.trump === null || g.phase < 3) return '';
+  const dots = [0, 1, 2, 3, 4].map(k => `<i class="${k < g.tricks[0] ? 'us' : k >= 5 - g.tricks[1] ? 'th' : ''}"></i>`).join('');
+  return `<div class="tk" aria-label="Tricks: ${names[0]} ${g.tricks[0]}, ${names[1]} ${g.tricks[1]}"><span>${names[0]}</span><span class="tkd">${dots}</span><span>${names[1]}</span></div>`;
+}
+function liveSeatHTML(g, ev, s) {
+  const pills = [];
+  if (s === g.dealer) pills.push('<span class="pill d">Dealer</span>');
+  if (g.maker === s) pills.push(`<span class="pill m">Called ${labelHTML(SUITS[g.trump])}${g.alone ? ' alone' : ''}</span>`);
+  if (g.out === s) pills.push('<span class="pill o">Out</span>');
+  let act = '';
+  if (g.phase === 0 || g.phase === 1 || g.phase === 2) {
+    const mine = ev.filter(e => e.seat === s && e.phase === (g.phase === 2 ? 2 : 0));
+    if (mine.length) act = `<span class="act">${labelHTML(mine[mine.length - 1].label)}</span>`;
+  } else {
+    let shown = g.trick, win = null;
+    if (!g.trick.length && g.lastTrick) { shown = g.lastTrick.cards; win = g.lastTrick.winner; }
+    const t = shown.find(x => x[0] === s);
+    if (t) act = cardHTML(t[1], 'sm ' + (s === win ? 'win ' : '') + (isTrump(t[1], g.trump) ? 'trumpc' : ''), 'tabindex="-1" disabled');
+  }
+  const turn = g.toAct === s && !g.done;
+  return `<div class="ms ${LPOS[s]} ${turn ? 'turn' : ''}"><span class="nm">${LN[s]}${turn ? ' ▸' : ''}</span><span class="pl">${pills.join('')}</span>${act}</div>`;
+}
+function askHTML(who, what, led, mine) {
+  const hint = led === null || led === undefined ? '' : `<span class="hint">Follow <span class="${red(led) ? 'sr' : ''}">${SUITS[led]}</span></span>`;
+  return `<div class="ask2 ${mine ? 'me' : ''}"><span class="who">${who}</span><span class="what">${what}</span>${hint}</div>`;
+}
+function renderLive() {
+  const T = n => `<span class="sr">${n}</span>`;
+  $('score').innerHTML = [0, 1].map(t => `<div class="lsc" role="button" tabindex="0" data-lv="adjust" aria-label="Adjust the score"><b>${L.scores[t]}</b><span>${TEAMN[t]}${L.games[0] + L.games[1] ? ' · ' + L.games[t] + (L.games[t] === 1 ? ' game' : ' games') : ''}</span></div>`).join('');
+  let h = '';
+  const bar = (title, btns) => `<div class="lbar"><span class="t">${title}</span>${btns}</div>`;
+  const undoBtn = `<button class="small" data-lv="undo" ${U.length ? '' : 'disabled'}>Undo</button>`;
+  let dec = null;   // for the side panel
+  if (L.panel === 'adjust') {
+    h += bar('Score and games', `<button class="small" data-lv="done">Done</button>`);
+    h += [0, 1].map(t => `<div class="adj"><span>${TEAMN[t]}</span><button class="small" data-lv="sc:${t}:-1" aria-label="${TEAMN[t]} minus one">−</button><b>${L.scores[t]}</b><button class="small" data-lv="sc:${t}:1" aria-label="${TEAMN[t]} plus one">+</button><span class="note">${L.games[t]} won</span></div>`).join('');
+    h += `<div class="lrow"><button class="small" data-lv="newgame">New game at 0–0</button><button class="small" data-lv="resetgames">Clear games won</button></div>`;
+  } else if (L.panel === 'result') {
+    h += bar(L.hand ? 'End this hand: who scored?' : 'Skip this hand: who scored?', `<button class="small" data-lv="cancel">Cancel</button>`);
+    h += `<div class="bids">${[0, 1].map(t => [1, 2, 4].map(p => `<button data-lv="res:${t}:${p}">${TEAMN[t]} +${p}</button>`).join('')).join('')}<button data-lv="res:-1:0">No points</button></div>`;
+    h += `<p class="note">The dealer moves on to ${LN[((L.hand ? L.hand.dealer : L.dealer) + 1) % 4]}.</p>`;
+  } else if (L.over) {
+    const o = L.over;
+    h += bar('Game over', undoBtn);
+    h += `<div class="banner"><b>${o.w === 0 ? 'You and your partner win' : 'Left and Right win'} ${Math.max(...o.sc)} to ${Math.min(...o.sc)}</b></div>`;
+    h += `<div class="lrow"><button class="small big" data-lv="nextgame">Start the next game</button></div>`;
+  } else if (!L.hand) {
+    const st = L.setup, full = st.mine.length === 5;
+    h += bar(`Next hand`, `${undoBtn}<button class="small" data-lv="skip">Skip hand</button><button class="small" data-lv="adjust">Score</button>`);
+    if (L.last) h += `<p class="last">Last hand: ${L.last}</p>`;
+    h += `<div class="lab2">Dealer</div><div class="seg" role="group" aria-label="Dealer">${LN.map((n, s) => `<button data-lv="dealer:${s}" aria-pressed="${L.dealer === s}">${n}</button>`).join('')}</div>`;
+    h += `<div class="ask">${full ? 'Your hand is in. Now tap the <span class="upw">up card</span>' : `Tap your 5 cards <span class="cnt">${st.mine.length} of 5</span>`}</div>`;
+    h += picker(c => {
+      const sel = st.mine.includes(c);
+      return [sel ? 'taken' : '', `data-lv="pk:${c}" aria-pressed="${sel}"`];
+    });
+    const slot = (c, next, lab) => c === undefined || c === null
+      ? `<span class="slt ${next ? 'next' : ''}" aria-hidden="true">${lab}</span>`
+      : `<button class="slt full ${red(E.suit(c)) ? 'r' : ''}" data-lv="pk:${c}" aria-label="Remove ${RANKS[E.rank(c)]} of ${SUITN[E.suit(c)]}">${RANKS[E.rank(c)]}<i>${SUITS[E.suit(c)]}</i></button>`;
+    h += `<div class="slots"><div class="sgrp"><div class="lab2">Your hand</div><div class="srow">${[0, 1, 2, 3, 4].map(k => slot(st.mine[k], k === st.mine.length, '')).join('')}</div></div>
+      <div class="sgrp up ${full ? 'on' : ''}"><div class="lab2">Up card</div><div class="srow">${slot(null, full, full ? 'Tap' : '')}</div></div></div>
+      <p class="note">${full ? 'Tap a card in your hand to take it back.' : 'Tap a card again, or its slot, to take it back.'}</p>`;
+  } else {
+    const H = L.hand; const { g, ev } = liveGame(H);
+    const me = g.toAct === 0 && !g.done; const key = liveKey();
+    let an = null;
+    if (me) { liveAnalyse(g, key); an = liveCache[key] || null; dec = { g, an }; wantQ(an, g, key, () => { if (S && S.mode === 'live' && L.hand && liveKey() === key) render(); }); }
+    const pick = an ? botPick(an) : -1;
+    h += bar(`${LN[g.dealer]} dealt${g.trump !== null ? ` <span class="trp">Trump <span class="${red(g.trump) ? 'sr' : ''}">${SUITS[g.trump]}</span></span>` : ''}`, `${undoBtn}<button class="small" data-lv="skip">End hand</button>`);
+    // mini table
+    let mid = '';
+    if (g.phase === 0 || g.phase === 1) mid = `<div class="note">Up card</div>${cardHTML(g.upcard, 'sm', 'tabindex="-1" disabled')}`;
+    else if (g.phase === 2) mid = `<div class="note">Turned down</div>${cardHTML(g.upcard, 'sm dim', 'tabindex="-1" disabled')}`;
+    else {
+      mid = `<div class="note">Trump</div><b class="${red(g.trump) ? 'sr' : ''} trbig">${SUITS[g.trump]}</b>`;
+      if (!g.trick.length && g.lastTrick) mid += `<div class="note"><b>${LN[g.lastTrick.winner]}</b> took it</div>`;
+    }
+    h += `<div class="mini">${tricksHTML(g, ['Us', 'Them'])}${[2, 1, 3, 0].map(s => liveSeatHTML(g, ev, s)).join('')}<div class="mc">${mid}</div></div>`;
+    // prompt
+    const who = LN[g.toAct];
+    if (me) {
+      h += askHTML('You', g.phase === 1 ? 'Discard a card' : g.phase === 3 ? (g.trick.length ? 'Play a card' : 'Lead a card') : 'Your bid', g.phase === 3 && g.trick.length ? E.effSuit(g.trick[0][1], g.trump) : null, true) + recHTML(g, an);
+      if (g.phase === 0 || g.phase === 2) h += bidHTML(g, pick, lvAt);
+    } else if (g.phase === 0 || g.phase === 2) {
+      h += askHTML(who, g.phase === 2 ? 'Bid, round two' : 'Bid', null);
+      h += bidHTML(g, -1, lvAt);
+      if (g.phase === 2 && g.toAct === g.dealer) h += `<p class="note">Stick the dealer: ${who} has to call a suit.</p>`;
+    } else {
+      const led = g.trick.length ? E.effSuit(g.trick[0][1], g.trump) : null;
+      h += askHTML(who, led === null ? 'Leads' : 'Plays', led);
+      const gone = new Set([...g.hands[0], ...g.played.flat(), ...g.trick.map(x => x[1])]);
+      if (!g.pickedUp) gone.add(g.upcard);
+      if (g.dealer === 0 && g.discard !== null) gone.add(g.discard);
+      h += picker(c => {
+        if (gone.has(c) || (g.pickedUp && c === g.upcard && g.toAct !== g.dealer)) return ['gone', 'disabled tabindex="-1"'];
+        const es = E.effSuit(c, g.trump);
+        let cls = isTrump(c, g.trump) ? 'trumpc' : '';
+        if (led !== null && es !== led) cls += ' dim';
+        if (g.voids[g.toAct][es]) cls += ' dim';
+        return [cls, `data-lv="pl:${c}"`];
+      });
+    }
+    // my hand
+    const myLegal = me && (g.phase === 1 || g.phase === 3) ? g.legal() : [];
+    h += `<div class="myw ${myLegal.length ? 'act' : ''}"><div class="lab2">${g.out === 0 ? 'Your hand · sitting out, partner went alone' : 'Your hand'}</div><div class="myh">${g.hands[0].map(c => {
+      let cls = isTrump(c, g.trump) ? 'trumpc' : ''; let attr = 'tabindex="-1" disabled';
+      if (myLegal.length) { if (myLegal.includes(c)) { cls += ' legal'; attr = `data-lv="my:${c}"`; } else cls += ' dim'; if (c === pick) cls += ' ghost'; }
+      return cardHTML(c, cls, attr);
+    }).join('') || '<span class="note">No cards left</span>'}</div></div>`;
+  }
+  $('live').innerHTML = h;
+  liveDecision(dec);
+  $('mLive').setAttribute('aria-pressed', 'true'); $('mWatch').setAttribute('aria-pressed', 'false'); $('mPlay').setAttribute('aria-pressed', 'false');
+  window.claude?.hot?.snapshot?.(() => S);
+}
+function liveDecision(dec) {
+  if (!dec) { $('decision').innerHTML = `<h2>Live Play</h2><p>Tap in your cards and what everyone plays. On each of your turns, the bot's pick and the expected points for every option show here.</p>`; return; }
+  const { g, an } = dec;
+  if (!an) { $('decision').innerHTML = `<h2>Your turn</h2><p>Working out what the bot would do in your seat…</p>`; return; }
+  const pick = botPick(an);
+  const rows = optRowsHTML(g, an, pick);
+  const ev = an.value * 4;
+  $('decision').innerHTML = `<h2>${labelHTML('Your turn: the bot says ' + actLabel(g, pick))}</h2>
+    ${an.forced ? '<p>Only one legal option.</p>' : `<p>Your value pre ${g.phase === 3 ? 'card' : g.phase === 1 ? 'discard' : 'bid'} <b class="pv ${ptsCls(ev)}">${sgn(ev)}</b></p>${an.overrode ? '<p>Superhuman overruled Pro here.</p>' : ''}`}
+    ${rows}`;
+}
+function liveClick(v) {
+  const [k, x, y] = v.split(':');
+  if (k === 'undo') { if (!U.length) return; const keepPanel = null; L = JSON.parse(U.pop()); L.panel = keepPanel; }
+  else if (k === 'adjust') { L.panel = L.panel === 'adjust' ? null : 'adjust'; }
+  else if (k === 'done' || k === 'cancel') L.panel = null;
+  else if (k === 'skip') L.panel = 'result';
+  else if (k === 'res') return liveResult(+x, +y);
+  else if (k === 'sc') { pushUndo(); L.scores[+x] = Math.max(0, L.scores[+x] + +y); if (L.over && L.scores[0] < 10 && L.scores[1] < 10) { L.games[L.over.w] = Math.max(0, L.games[L.over.w] - 1); L.over = null; } liveCheckOver(); }
+  else if (k === 'newgame') { pushUndo(); L.scores = [0, 0]; L.over = null; L.panel = null; }
+  else if (k === 'resetgames') { pushUndo(); L.games = [0, 0]; }
+  else if (k === 'nextgame') { pushUndo(); L.scores = [0, 0]; L.over = null; }
+  else if (k === 'dealer') { pushUndo(); L.dealer = +x; }
+  else if (k === 'pk') {
+    const c = +x, st = L.setup;
+    pushUndo();
+    if (st.mine.includes(c)) st.mine = st.mine.filter(z => z !== c);
+    else if (st.mine.length < 5) st.mine.push(c);
+    else { L.hand = { dealer: L.dealer, scores: L.scores.slice(), mine: st.mine.slice().sort((a, b) => a - b), up: c, acts: [] }; L.setup = { mine: [], up: null }; }
+  }
+  else if (k === 'bid' || k === 'pl' || k === 'my') { if (L.hand) return liveAct(+x); }
+  liveSave(); render();
+}
+function liveClickSafe(v) {
+  const before = JSON.stringify(L), uLen = U.length;
+  try { liveClick(v); }
+  catch (err) {
+    console.error(err);
+    try { L = liveFix(JSON.parse(before)); U.length = Math.min(U.length, uLen); L.last = "That entry didn't fit this hand, so I undid it."; liveSave(); render(); }
+    catch (e2) { showFail(err); }
+  }
+}
+$('live').addEventListener('click', e => { const b = e.target.closest('[data-lv]'); if (b && !b.disabled) liveClickSafe(b.dataset.lv); });
+$('score').addEventListener('click', e => { if (S && S.mode === 'live') { const b = e.target.closest('[data-lv]'); if (b) liveClickSafe(b.dataset.lv); } });
+$('score').addEventListener('keydown', e => { if (S && S.mode === 'live' && (e.key === 'Enter' || e.key === ' ')) { const b = e.target.closest('[data-lv]'); if (b) { e.preventDefault(); liveClickSafe(b.dataset.lv); } } });
+
+let booted = false;
+async function boot(saved) {
+  if (booted) return; booted = true;
+  try {
+    if (!E) throw new Error('engine.js did not load');
+    const res = await fetch('weights.json');
+    if (!res.ok) throw new Error('weights.json: HTTP ' + res.status);
+    const total = 1191036; let txt;
+    if (res.body && res.body.getReader && window.TextDecoder) {
+      const rd = res.body.getReader(); const parts = []; let got = 0;
+      for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; $('loading').textContent = `Loading the bots… ${Math.min(99, Math.round(got / total * 100))}%`; }
+      const all = new Uint8Array(got); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
+      txt = new TextDecoder().decode(all);
+    } else txt = await res.text();
+    net = new E.Net(JSON.parse(txt));
+  } catch (err) { console.error(err); $('loading').textContent = 'The bots could not load (' + (err && err.message || err) + '). Reload the page to try again.'; showFail(err); return; }
+  try {
+    liveLoad();
+    if (saved && saved.live) L = liveFix(saved.live);
+    S = saved && Array.isArray(saved.hands) && saved.hands.length && ['live', 'watch', 'play'].includes(saved.mode) ? saved : fresh('live');
+    S.live = L; S.strength = 'net';
+  } catch (err) { console.error(err); L = newLive(); U = []; S = fresh('live'); S.live = L; }
+  render(); schedule();
+}
+function showFail(err) {
+  let bar = $('failbar');
+  if (!bar) { bar = document.createElement('div'); bar.id = 'failbar'; bar.setAttribute('role', 'alert'); document.body.prepend(bar); }
+  const msg = String(err && (err.message || err) || 'unknown error').slice(0, 160);
+  bar.innerHTML = '<b>Something went wrong on this device.</b> <span></span> <button type="button" id="failReset">Start fresh</button>';
+  bar.querySelector('span').textContent = 'Error: ' + msg;
+  $('failReset').onclick = () => { try { localStorage.removeItem(LKEY); } catch (e) {} L = newLive(); U = []; S = fresh('live'); S.live = L; bar.remove(); if (net) render(); else location.reload(); };
+}
+addEventListener('error', e => { if (e && e.message && !/ResizeObserver/.test(e.message)) showFail(e.error || e.message); });
+addEventListener('unhandledrejection', e => showFail(e.reason));
+const hot = window.claude?.hot;
+if (hot?.ready) { hot.ready(d => boot(d)); setTimeout(() => boot(hot.data), 4000); } else boot(hot?.data);
+}
+</script>
+</body>
+</html>
